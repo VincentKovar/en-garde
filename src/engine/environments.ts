@@ -5,6 +5,7 @@ import {
   createStoneFlagTexture,
   createWoodPlankTexture,
 } from './textures';
+import { addCastleDetails } from './castleDetails';
 
 export interface BuiltEnvironment {
   group: THREE.Group;
@@ -207,18 +208,21 @@ export function buildEnvironment(
     group.add(merlons);
 
     // Flanking stone pillars & crimson heraldic banners
-    const bannerMat = track(
-      new THREE.MeshStandardMaterial({
-        color: 0x8e2424,
-        roughness: 0.88,
-        side: THREE.DoubleSide,
-      }),
-    );
     const goldMat = track(
       new THREE.MeshStandardMaterial({ color: 0xd4a34a, metalness: 0.8, roughness: 0.28 }),
     );
     const pillarGeo = track(new THREE.CylinderGeometry(0.42, 0.5, 5.2, 12));
     const bannerGeo = track(new THREE.PlaneGeometry(0.95, 2.8, 1, 6));
+
+    const details = addCastleDetails({
+      group,
+      wallMat,
+      goldMat,
+      maxAnisotropy,
+      isSoftwareGl,
+      getAccentScale: () => accentScale,
+    });
+    disposables.push(details);
 
     const banners: THREE.Mesh[] = [];
     [-5.6, 5.6].forEach((x) => {
@@ -229,7 +233,7 @@ export function buildEnvironment(
         pillar.receiveShadow = true;
         group.add(pillar);
 
-        const banner = new THREE.Mesh(bannerGeo, bannerMat);
+        const banner = new THREE.Mesh(bannerGeo, details.bannerMat);
         banner.position.set(x > 0 ? x - 0.52 : x + 0.52, 3.0, z);
         banner.rotation.y = x > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
         group.add(banner);
@@ -271,10 +275,11 @@ export function buildEnvironment(
     });
     group.add(rackGroup);
 
-    updateFn = (elapsed) => {
+    updateFn = (elapsed, dt) => {
       banners.forEach((b, idx) => {
         b.rotation.z = Math.sin(elapsed * 2.1 + idx) * 0.06;
       });
+      details.update(elapsed, dt);
     };
   } else if (envId === 'pirate_ship') {
     const lanternLight = new THREE.PointLight(0xff9933, 4.5, 16, 1.6);
