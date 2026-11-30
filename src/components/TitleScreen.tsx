@@ -1,19 +1,25 @@
-import type { LevelConfig } from '../game/types';
+import { ALL_TIME_OF_DAY_PRESETS, TIME_OF_DAY_PRESETS } from '../game/lightingPresets';
+import type { LevelConfig, TimeOfDayPresetId } from '../game/types';
 
 interface TitleScreenProps {
   levels: LevelConfig[];
   selectedLevelIndex: number;
+  selectedTimeOfDay: TimeOfDayPresetId;
   onSelectLevel: (index: number) => void;
+  onSelectTimeOfDay: (presetId: TimeOfDayPresetId) => void;
   onStart: () => void;
 }
 
 export function TitleScreen({
   levels,
   selectedLevelIndex,
+  selectedTimeOfDay,
   onSelectLevel,
+  onSelectTimeOfDay,
   onStart,
 }: TitleScreenProps) {
   const activeLevel = levels[selectedLevelIndex];
+  const activePreset = TIME_OF_DAY_PRESETS[selectedTimeOfDay];
 
   return (
     <div className="fixed inset-0 z-20 flex flex-col justify-between pointer-events-none">
@@ -125,6 +131,41 @@ export function TitleScreen({
             <div className="mt-2.5 px-3 py-2 bg-[#141210]/80 border-l-2 border-[#d4a34a] text-xs text-[#d6c8b2]">
               <span className="font-semibold text-[#f3e5ca]">{activeLevel.enemyName}</span>{' '}
               ({activeLevel.enemyTitle}) — {activeLevel.combatStyle}
+            </div>
+          </div>
+
+          {/* Time-of-Day Lighting & Sword Glint Preset Selector */}
+          <div className="mb-5">
+            <div className="flex items-center justify-between text-[11px] uppercase tracking-[0.18em] text-[#b9aa90] mb-1.5 font-semibold">
+              <span>Lighting &amp; Blade Glint</span>
+              <span className="text-[#e3c78d] tracking-[0.12em] font-medium">
+                {activePreset.shortDesc}
+              </span>
+            </div>
+            <div className="grid grid-cols-4 gap-1.5">
+              {ALL_TIME_OF_DAY_PRESETS.map((presetId) => {
+                const preset = TIME_OF_DAY_PRESETS[presetId];
+                const active = presetId === selectedTimeOfDay;
+                return (
+                  <button
+                    key={presetId}
+                    type="button"
+                    data-testid={`tod-option-${presetId}`}
+                    onClick={() => onSelectTimeOfDay(presetId)}
+                    className={`flex items-center justify-center gap-1.5 px-2 py-2 border text-xs font-display font-bold tracking-wider uppercase transition-colors cursor-pointer ${
+                      active
+                        ? 'bg-[#261f18]/95 border-[#d4a34a] text-[#fbf5ea]'
+                        : 'bg-[#141210]/85 border-[#3c342b] text-[#b8aa95] hover:border-[#856b42] hover:text-[#f3ece0]'
+                    }`}
+                  >
+                    <span
+                      className="w-2.5 h-2.5 shrink-0 border border-black/50"
+                      style={{ backgroundColor: preset.swatchHex }}
+                    />
+                    <span>{preset.label}</span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 

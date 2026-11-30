@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { createDuelState, setPlayerDefense, stepDuelState, triggerPlayerAttack } from '../game/combat';
 import { LEVELS, STRIKE_ZONES } from '../game/levels';
+import { computeSwordGlintResponse, TIME_OF_DAY_PRESETS } from '../game/lightingPresets';
 import type {
   CombatEvent,
   DefenseAction,
@@ -9,16 +10,25 @@ import type {
   DuelStats,
   GamePhase,
   StrikeZone,
+  TimeOfDayPreset,
+  TimeOfDayPresetId,
 } from '../game/types';
+import type { PlayerHurtPulse } from '../game/splatter';
 import { soundEngine } from './audio';
 import { buildDuelistModel, type DuelistRig } from './duelistModel';
 import { buildEnvironment, type BuiltEnvironment } from './environments';
 import { haptics } from './haptics';
-import { buildPlayerRapierRig } from './swordModel';
+import {
+  applyPresetToSwordGlint,
+  buildPlayerRapierRig,
+  type SwordGlintHandle,
+  updateSwordGlintVisual,
+} from './swordModel';
 
 export interface HudSnapshot {
   phase: GamePhase;
   levelIndex: number;
+  timeOfDay: TimeOfDayPresetId;
   playerHp: number;
   playerMaxHp: number;
   playerStamina: number;
@@ -35,6 +45,7 @@ export interface HudSnapshot {
   hoveredZone: StrikeZone | null;
   hoveredScreenPos: { x: number; y: number } | null;
   callout: { text: string; tone: 'gold' | 'crimson' | 'cyan' | 'neutral'; id: number } | null;
+  playerHurtPulse: PlayerHurtPulse | null;
   stats: DuelStats;
   outcome: 'ongoing' | 'victory' | 'defeat';
 }
@@ -53,9 +64,15 @@ interface SparkParticle {
 }
 
 const _vec3 = new THREE.Vector3();
+const _bladePos = new THREE.Vector3();
+const _bladeDir = new THREE.Vector3();
+const _viewDir = new THREE.Vector3();
+const _bladeQuat = new THREE.Quaternion();
 const _projVec = new THREE.Vector3();
 const _dummy = new THREE.Object3D();
 const _flashColor = new THREE.Color(0xffffff);
+const _sparkBaseColor = new THREE.Color(0xffd275);
+const _glintTintColor = new THREE.Color();
 const _ringHighlight = new THREE.Color(0xffe082);
 const _ringTelegraph = new THREE.Color(0xff4d4d);
 
@@ -69,6 +86,7 @@ export class FencingSceneController {
 
   private playerSwordMount: THREE.Group;
   private playerSwordRig: THREE.Group;
+  private playerSwordGlint: SwordGlintHandle;
   private enemyRig: DuelistRig | null = null;
   private env: BuiltEnvironment | null = null;
 
@@ -84,6 +102,8 @@ export class FencingSceneController {
 
   // Game & loop state
   private duelState: DuelState;
+  private currentPresetId: TimeOfDayPresetId;
+  private currentPreset: TimeOfDayPreset;
   private phase: GamePhase = 'title';
   private frameId = 0;
   private lastTime = performance.now();
@@ -92,6 +112,8 @@ export class FencingSceneController {
   private calloutId = 0;
   private activeCallout: HudSnapshot['callout'] = null;
   private calloutTimer = 0;
+  private hurtPulseId = 0;
+  private lastHurtPulse: PlayerHurtPulse | null = null;
 
   // Input state
   private heldKeys = new Set<string>();
@@ -117,10 +139,15 @@ export class FencingSceneController {
     initialLevelIndex: number,
     onHudUpdate: (snap: HudSnapshot) => void,
     onPhaseChange: (phase: GamePhase) => void,
+    initialTimeOfDay?: TimeOfDayPresetId,
   ) {
     this.container = container;
     this.onHudUpdate = onHudUpdate;
     this.onPhaseChange = onPhaseChange;
+
+    const initialLevel = LEVELS[Math.max(0, Math.min(LEVELS.length - 1, initialLevelIndex))] ?? LEVELS[0];
+    this.currentPresetId = initialTimeOfDay ?? initialLevel.defaultTimeOfDay;
+    this.currentPreset = TIME_OF_DAY_PRESETS[this.currentPresetId];
 
     this.isSoftwareGl = (() => {
       const probe = document.createElement('canvas').getContext('webgl2');
@@ -169,7 +196,9 @@ export class FencingSceneController {
     // Player first-person rapier rig attached to camera
     this.playerSwordMount = new THREE.Group();
     this.camera.add(this.playerSwordMount);
-    this.playerSwordRig = buildPlayerRapierRig();
+    const builtPlayerWeapon = buildPlayerRapierRig();
+    this.playerSwordRig = builtPlayerWeapon.rig;
+    this.playerSwordGlint = builtPlayerWeapon.glint;
     this.playerSwordRig.position.copy(this.swordPos);
     this.playerSwordRig.rotation.copy(this.swordRot);
     this.playerSwordMount.add(this.playerSwordRig);
@@ -215,17 +244,47 @@ export class FencingSceneController {
     this.updateCamera(0.016);
     this.updatePlayerSwordRig(0.016);
     this.updateEnemyRig(0.016);
+    this.updateSwordGlints();
     this.renderer.render(this.scene, this.camera);
     this.pushHudSnapshot(true);
     this.scheduleNextTick();
   }
 
-  public loadLevelScene(levelIndex: number): void {
+  private applyCurrentPresetEffects(): void {
+    const preset = this.currentPreset;
+    this.renderer.toneMappingExposure = preset.exposure;
+    this.scene.environmentIntensity = preset.environmentIntensity;
+    if (this.env) {
+      this.env.applyTimeOfDay(preset);
+    }
+    applyPresetToSwordGlint(this.playerSwordGlint, preset);
+    if (this.enemyRig) {
+      applyPresetToSwordGlint(this.enemyRig.weaponGlint, preset);
+    }
+    const sparkMat = this.sparkMesh.material as THREE.MeshBasicMaterial;
+    _glintTintColor.set(preset.glint.glintColor);
+    sparkMat.color.copy(_sparkBaseColor).lerp(_glintTintColor, 0.52);
+  }
+
+  public setTimeOfDay(presetId: TimeOfDayPresetId): void {
+    this.currentPresetId = presetId;
+    this.currentPreset = TIME_OF_DAY_PRESETS[presetId];
+    this.applyCurrentPresetEffects();
+    this.updateSwordGlints();
+    this.pushHudSnapshot(true);
+  }
+
+  public loadLevelScene(levelIndex: number, presetId?: TimeOfDayPresetId): void {
     const clamped = Math.max(0, Math.min(LEVELS.length - 1, levelIndex));
     this.duelState = createDuelState(clamped);
+    if (presetId) {
+      this.currentPresetId = presetId;
+      this.currentPreset = TIME_OF_DAY_PRESETS[presetId];
+    }
     this.koTopple = 0;
     this.activeCallout = null;
     this.calloutTimer = 0;
+    this.lastHurtPulse = null;
     this.hoveredZone = null;
 
     if (this.env) {
@@ -244,28 +303,31 @@ export class FencingSceneController {
       this.scene,
       this.isSoftwareGl,
       maxAniso,
+      this.currentPreset,
     );
 
     this.enemyRig = buildDuelistModel(this.duelState.level);
     this.enemyRig.root.position.set(0, 0, -0.82);
     this.scene.add(this.enemyRig.root);
+    this.applyCurrentPresetEffects();
+    this.updateSwordGlints();
     this.pushHudSnapshot(true);
   }
 
-  public startDuel(levelIndex?: number): void {
+  public startDuel(levelIndex?: number, presetId?: TimeOfDayPresetId): void {
     soundEngine.unlock();
     if (typeof levelIndex === 'number') {
-      this.loadLevelScene(levelIndex);
+      this.loadLevelScene(levelIndex, presetId);
     } else {
-      this.loadLevelScene(this.duelState.levelIndex);
+      this.loadLevelScene(this.duelState.levelIndex, presetId);
     }
     this.clearHeldInputs();
     this.setPhase('playing');
     this.pushHudSnapshot(true);
   }
 
-  public previewLevel(levelIndex: number): void {
-    this.loadLevelScene(levelIndex);
+  public previewLevel(levelIndex: number, presetId?: TimeOfDayPresetId): void {
+    this.loadLevelScene(levelIndex, presetId);
   }
 
   public setPhase(next: GamePhase): void {
@@ -306,6 +368,7 @@ export class FencingSceneController {
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height);
     this.canvasBounds = this.renderer.domElement.getBoundingClientRect();
+    this.renderer.render(this.scene, this.camera);
   };
 
   private updatePointerNdc(clientX: number, clientY: number): void {
@@ -478,6 +541,7 @@ export class FencingSceneController {
     const events: CombatEvent[] = this.duelState.events;
     if (!events.length) return;
 
+    let forceHud = false;
     for (const ev of events) {
       switch (ev.type) {
         case 'enemy_windup':
@@ -525,6 +589,14 @@ export class FencingSceneController {
           soundEngine.playHitImpact(ev.heavy, true);
           haptics.trigger('hit_player');
           this.playerHurtVignette = 0.45;
+          this.hurtPulseId += 1;
+          this.lastHurtPulse = {
+            id: this.hurtPulseId,
+            damage: ev.damage ?? 12,
+            zone: ev.zone ?? null,
+            heavy: Boolean(ev.heavy),
+          };
+          forceHud = true;
           if (ev.callout) this.triggerCallout(ev.callout, 'crimson');
           break;
         case 'guard_break_player':
@@ -548,11 +620,23 @@ export class FencingSceneController {
           soundEngine.playHitImpact(true, true);
           soundEngine.playOutcomeFanfare(false);
           haptics.trigger('defeat');
+          this.playerHurtVignette = 0.65;
+          this.hurtPulseId += 1;
+          this.lastHurtPulse = {
+            id: this.hurtPulseId,
+            damage: ev.damage ?? 20,
+            zone: ev.zone ?? null,
+            heavy: true,
+          };
+          forceHud = true;
           this.triggerCallout('FELLED', 'crimson');
           break;
       }
     }
     this.duelState.events = [];
+    if (forceHud) {
+      this.pushHudSnapshot(true);
+    }
   }
 
   private updatePlayerSwordRig(dt: number): void {
@@ -977,6 +1061,7 @@ export class FencingSceneController {
     this.onHudUpdate({
       phase: this.phase,
       levelIndex: s.levelIndex,
+      timeOfDay: this.currentPresetId,
       playerHp: Math.round(s.player.hp),
       playerMaxHp: s.player.maxHp,
       playerStamina: Math.round(s.player.stamina),
@@ -993,6 +1078,7 @@ export class FencingSceneController {
       hoveredZone: this.hoveredZone,
       hoveredScreenPos: this.lastScreenPos,
       callout: this.activeCallout,
+      playerHurtPulse: this.lastHurtPulse,
       stats: {
         ...s.stats,
         zoneBreakdown: {
@@ -1046,12 +1132,69 @@ export class FencingSceneController {
     this.updateCamera(dt);
     this.updatePlayerSwordRig(dt);
     this.updateEnemyRig(dt);
+    this.updateSwordGlints();
     this.updateSparks(dt);
 
     this.renderer.render(this.scene, this.camera);
     this.pushHudSnapshot(false);
     this.scheduleNextTick();
   };
+
+  private updateSwordGlints(): void {
+    const preset = this.currentPreset;
+    const p = this.duelState.player;
+    const e = this.duelState.enemy;
+
+    const getSwingEnergy = (action: string) =>
+      action === 'active' ? 1.0 : action === 'windup' ? 0.65 : action === 'recovery' ? 0.35 : 0.0;
+
+    // 1. Player Rapier Glint
+    this.playerSwordRig.updateWorldMatrix(true, false);
+    this.playerSwordGlint.bladeMesh.getWorldPosition(_bladePos);
+    this.playerSwordGlint.bladeMesh.getWorldQuaternion(_bladeQuat);
+    _bladeDir.set(0, 0, -1).applyQuaternion(_bladeQuat);
+    _viewDir.subVectors(this.camera.position, _bladePos);
+
+    const playerGlintResp = computeSwordGlintResponse({
+      bladeDirX: _bladeDir.x,
+      bladeDirY: _bladeDir.y,
+      bladeDirZ: _bladeDir.z,
+      viewDirX: _viewDir.x,
+      viewDirY: _viewDir.y,
+      viewDirZ: _viewDir.z,
+      lightPosition: preset.keyPosition,
+      swingEnergy: getSwingEnergy(p.action),
+      isBlocking: p.action === 'blocking',
+      isRiposte: p.riposteWindow > 0,
+      glint: preset.glint,
+    });
+    updateSwordGlintVisual(this.playerSwordGlint, playerGlintResp, preset);
+
+    // 2. Enemy Sword Glint
+    if (this.enemyRig) {
+      const eGlint = this.enemyRig.weaponGlint;
+      eGlint.bladeMesh.updateWorldMatrix(true, false);
+      eGlint.bladeMesh.getWorldPosition(_bladePos);
+      eGlint.bladeMesh.getWorldQuaternion(_bladeQuat);
+      _bladeDir.set(0, 1, 0).applyQuaternion(_bladeQuat);
+      _viewDir.subVectors(this.camera.position, _bladePos);
+
+      const enemyGlintResp = computeSwordGlintResponse({
+        bladeDirX: _bladeDir.x,
+        bladeDirY: _bladeDir.y,
+        bladeDirZ: _bladeDir.z,
+        viewDirX: _viewDir.x,
+        viewDirY: _viewDir.y,
+        viewDirZ: _viewDir.z,
+        lightPosition: preset.keyPosition,
+        swingEnergy: getSwingEnergy(e.action),
+        isBlocking: e.action === 'blocking',
+        isRiposte: false,
+        glint: preset.glint,
+      });
+      updateSwordGlintVisual(eGlint, enemyGlintResp, preset);
+    }
+  }
 
   private scheduleNextTick(): void {
     if (this.disposed) return;
@@ -1094,6 +1237,7 @@ export class FencingSceneController {
     this.unbindInputs();
     if (this.env) this.env.dispose();
     if (this.enemyRig) this.enemyRig.dispose();
+    this.playerSwordGlint.dispose();
     this.pmremTex.dispose();
     this.sparkMesh.geometry.dispose();
     (this.sparkMesh.material as THREE.Material).dispose();

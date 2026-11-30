@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { EnvironmentId } from '../game/types';
+import type { EnvironmentId, TimeOfDayPreset } from '../game/types';
 import {
   createIceFloorTexture,
   createStoneFlagTexture,
@@ -8,15 +8,27 @@ import {
 
 export interface BuiltEnvironment {
   group: THREE.Group;
+  applyTimeOfDay: (preset: TimeOfDayPreset) => void;
   update: (elapsed: number, dt: number) => void;
   dispose: () => void;
 }
+
+const ARENA_ATMOSPHERE_TINTS: Record<
+  EnvironmentId,
+  { sky: number; fog: number; baseFogDensity: number; accentBias: number }
+> = {
+  castle: { sky: 0x9fb8cf, fog: 0xc4b7a3, baseFogDensity: 0.02, accentBias: 0.16 },
+  pirate_ship: { sky: 0x2b3e52, fog: 0x3a4e63, baseFogDensity: 0.022, accentBias: 0.22 },
+  medieval_street: { sky: 0x1b2133, fog: 0x282d42, baseFogDensity: 0.028, accentBias: 0.22 },
+  icy_caverns: { sky: 0x102336, fog: 0x1b3852, baseFogDensity: 0.023, accentBias: 0.26 },
+};
 
 export function buildEnvironment(
   envId: EnvironmentId,
   scene: THREE.Scene,
   isSoftwareGl: boolean,
   maxAnisotropy: number,
+  initialPreset: TimeOfDayPreset,
 ): BuiltEnvironment {
   const group = new THREE.Group();
   const disposables: Array<{ dispose: () => void }> = [];
@@ -25,35 +37,78 @@ export function buildEnvironment(
     return item;
   };
 
+  // Shared atmospheric lights controlled by TimeOfDayPreset
+  const tint = ARENA_ATMOSPHERE_TINTS[envId];
+  const bgColor = new THREE.Color(tint.sky);
+  const fogColor = new THREE.Color(tint.fog);
+  const fog = new THREE.FogExp2(fogColor.getHex(), tint.baseFogDensity);
+  scene.background = bgColor;
+  scene.fog = fog;
+
+  const hemi = new THREE.HemisphereLight(0xcbe2ff, 0x6b5a47, 0.95);
+  group.add(hemi);
+
+  const keyLight = new THREE.DirectionalLight(0xffe4b8, 2.2);
+  keyLight.position.set(10, 16, 8);
+  if (!isSoftwareGl) {
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.set(1024, 1024);
+    keyLight.shadow.camera.near = 1;
+    keyLight.shadow.camera.far = 42;
+    keyLight.shadow.camera.left = -12;
+    keyLight.shadow.camera.right = 12;
+    keyLight.shadow.camera.top = 12;
+    keyLight.shadow.camera.bottom = -12;
+    keyLight.shadow.bias = -0.0005;
+    keyLight.shadow.normalBias = 0.02;
+  }
+  group.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0x88b3e0, 0.75);
+  rimLight.position.set(-8, 7, -10);
+  group.add(rimLight);
+
+  let accentScale = 1.0;
+  const _presetSky = new THREE.Color();
+  const _presetFog = new THREE.Color();
+  const _arenaSky = new THREE.Color(tint.sky);
+  const _arenaFog = new THREE.Color(tint.fog);
+
+  const applyTimeOfDay = (preset: TimeOfDayPreset) => {
+    _presetSky.set(preset.skyColor);
+    _presetFog.set(preset.fogColor);
+
+    bgColor.copy(_presetSky).lerp(_arenaSky, tint.accentBias);
+    fogColor.copy(_presetFog).lerp(_arenaFog, tint.accentBias);
+    fog.color.copy(fogColor);
+    fog.density = tint.baseFogDensity * preset.fogDensityMultiplier;
+
+    hemi.color.set(preset.hemisphereSkyColor);
+    hemi.groundColor.set(preset.hemisphereGroundColor);
+    hemi.intensity = preset.hemisphereIntensity;
+
+    keyLight.color.set(preset.keyColor);
+    keyLight.intensity = preset.keyIntensity;
+    keyLight.position.set(preset.keyPosition[0], preset.keyPosition[1], preset.keyPosition[2]);
+
+    rimLight.color.set(preset.rimColor);
+    rimLight.intensity = preset.rimIntensity;
+    rimLight.position.set(preset.rimPosition[0], preset.rimPosition[1], preset.rimPosition[2]);
+
+    accentScale =
+      preset.id === 'midnight'
+        ? 1.35
+        : preset.id === 'sunset'
+          ? 1.05
+          : preset.id === 'fog'
+            ? 0.9
+            : 0.45;
+  };
+
   // Clear existing lights on scene? Caller passes fresh environment group + manages scene.fog/background.
   let updateFn: (elapsed: number, dt: number) => void = () => {};
 
   if (envId === 'castle') {
-    scene.background = new THREE.Color(0x9fb8cf);
-    scene.fog = new THREE.FogExp2(0xc4b7a3, 0.022);
-
-    const hemi = new THREE.HemisphereLight(0xcbe2ff, 0x6b5a47, 0.95);
-    group.add(hemi);
-
-    const sun = new THREE.DirectionalLight(0xffe4b8, 2.2);
-    sun.position.set(10, 16, 8);
-    if (!isSoftwareGl) {
-      sun.castShadow = true;
-      sun.shadow.mapSize.set(1024, 1024);
-      sun.shadow.camera.near = 1;
-      sun.shadow.camera.far = 42;
-      sun.shadow.camera.left = -12;
-      sun.shadow.camera.right = 12;
-      sun.shadow.camera.top = 12;
-      sun.shadow.camera.bottom = -12;
-      sun.shadow.bias = -0.0005;
-      sun.shadow.normalBias = 0.02;
-    }
-    group.add(sun);
-
-    const rim = new THREE.DirectionalLight(0x88b3e0, 0.65);
-    rim.position.set(-8, 7, -10);
-    group.add(rim);
 
     // Courtyard stone floor extending outward
     const floorTex = createStoneFlagTexture('#8e8578', '#4c463f', 12, 12, maxAnisotropy);
@@ -222,27 +277,6 @@ export function buildEnvironment(
       });
     };
   } else if (envId === 'pirate_ship') {
-    scene.background = new THREE.Color(0x2b3e52);
-    scene.fog = new THREE.FogExp2(0x3a4e63, 0.025);
-
-    const hemi = new THREE.HemisphereLight(0x7aa0c4, 0x261d17, 0.85);
-    group.add(hemi);
-
-    const moonSun = new THREE.DirectionalLight(0xffcb8c, 1.85);
-    moonSun.position.set(-10, 14, 9);
-    if (!isSoftwareGl) {
-      moonSun.castShadow = true;
-      moonSun.shadow.mapSize.set(1024, 1024);
-      moonSun.shadow.camera.near = 1;
-      moonSun.shadow.camera.far = 40;
-      moonSun.shadow.camera.left = -12;
-      moonSun.shadow.camera.right = 12;
-      moonSun.shadow.camera.top = 12;
-      moonSun.shadow.camera.bottom = -12;
-      moonSun.shadow.bias = -0.0005;
-    }
-    group.add(moonSun);
-
     const lanternLight = new THREE.PointLight(0xff9933, 4.5, 16, 1.6);
     lanternLight.position.set(2.5, 3.2, -3.2);
     group.add(lanternLight);
@@ -351,29 +385,9 @@ export function buildEnvironment(
       shipGroup.rotation.z = Math.sin(elapsed * 1.1) * 0.028;
       shipGroup.rotation.x = Math.cos(elapsed * 0.85) * 0.015;
       sail.scale.z = 1 + Math.sin(elapsed * 2.2) * 0.1;
+      lanternLight.intensity = (4.5 + Math.sin(elapsed * 6.5) * 0.35) * accentScale;
     };
   } else if (envId === 'medieval_street') {
-    scene.background = new THREE.Color(0x1b2133);
-    scene.fog = new THREE.FogExp2(0x282d42, 0.032);
-
-    const hemi = new THREE.HemisphereLight(0x52658f, 0x261f1a, 0.85);
-    group.add(hemi);
-
-    const moonLight = new THREE.DirectionalLight(0x9fb8ff, 1.1);
-    moonLight.position.set(6, 15, 7);
-    if (!isSoftwareGl) {
-      moonLight.castShadow = true;
-      moonLight.shadow.mapSize.set(1024, 1024);
-      moonLight.shadow.camera.near = 1;
-      moonLight.shadow.camera.far = 40;
-      moonLight.shadow.camera.left = -10;
-      moonLight.shadow.camera.right = 10;
-      moonLight.shadow.camera.top = 10;
-      moonLight.shadow.camera.bottom = -10;
-      moonLight.shadow.bias = -0.0005;
-    }
-    group.add(moonLight);
-
     // Warm street lantern lights
     const lanternL = new THREE.PointLight(0xffa94d, 5.5, 14, 1.5);
     lanternL.position.set(-3.2, 3.4, -2.5);
@@ -480,32 +494,11 @@ export function buildEnvironment(
     });
 
     updateFn = (elapsed) => {
-      lanternL.intensity = 5.2 + Math.sin(elapsed * 7.3) * 0.45;
-      lanternR.intensity = 4.8 + Math.cos(elapsed * 6.1) * 0.45;
+      lanternL.intensity = (5.2 + Math.sin(elapsed * 7.3) * 0.45) * accentScale;
+      lanternR.intensity = (4.8 + Math.cos(elapsed * 6.1) * 0.45) * accentScale;
     };
   } else {
     // icy_caverns
-    scene.background = new THREE.Color(0x102336);
-    scene.fog = new THREE.FogExp2(0x1b3852, 0.026);
-
-    const hemi = new THREE.HemisphereLight(0x7be0ff, 0x182636, 0.95);
-    group.add(hemi);
-
-    const frostSun = new THREE.DirectionalLight(0xc2f0ff, 1.9);
-    frostSun.position.set(8, 16, 8);
-    if (!isSoftwareGl) {
-      frostSun.castShadow = true;
-      frostSun.shadow.mapSize.set(1024, 1024);
-      frostSun.shadow.camera.near = 1;
-      frostSun.shadow.camera.far = 40;
-      frostSun.shadow.camera.left = -12;
-      frostSun.shadow.camera.right = 12;
-      frostSun.shadow.camera.top = 12;
-      frostSun.shadow.camera.bottom = -12;
-      frostSun.shadow.bias = -0.0005;
-    }
-    group.add(frostSun);
-
     // Warm brazier contrast light
     const brazierLight = new THREE.PointLight(0xff7733, 4.0, 15, 1.6);
     brazierLight.position.set(-3.4, 1.8, -3.8);
@@ -602,15 +595,17 @@ export function buildEnvironment(
     group.add(ember);
 
     updateFn = (elapsed) => {
-      brazierLight.intensity = 3.8 + Math.sin(elapsed * 8.4) * 0.55;
+      brazierLight.intensity = (3.8 + Math.sin(elapsed * 8.4) * 0.55) * accentScale;
       ember.scale.setScalar(0.92 + Math.sin(elapsed * 9.5) * 0.1);
     };
   }
 
+  applyTimeOfDay(initialPreset);
   scene.add(group);
 
   return {
     group,
+    applyTimeOfDay,
     update: updateFn,
     dispose: () => {
       scene.remove(group);

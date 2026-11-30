@@ -2,6 +2,43 @@ export type GamePhase = 'title' | 'playing' | 'paused' | 'victory' | 'gameover';
 
 export type EnvironmentId = 'castle' | 'pirate_ship' | 'medieval_street' | 'icy_caverns';
 
+export type TimeOfDayPresetId = 'noon' | 'sunset' | 'midnight' | 'fog';
+
+export interface SwordGlintProfile {
+  specularColor: string;
+  specularIntensity: number;
+  bladeRoughness: number;
+  clearcoat: number;
+  clearcoatRoughness: number;
+  envMapIntensity: number;
+  glintColor: string;
+  glintPeakStrength: number;
+  glintSize: number;
+  sharpness: number;
+}
+
+export interface TimeOfDayPreset {
+  id: TimeOfDayPresetId;
+  label: string;
+  shortDesc: string;
+  swatchHex: string;
+  skyColor: string;
+  fogColor: string;
+  fogDensityMultiplier: number;
+  hemisphereSkyColor: string;
+  hemisphereGroundColor: string;
+  hemisphereIntensity: number;
+  keyColor: string;
+  keyIntensity: number;
+  keyPosition: [number, number, number];
+  rimColor: string;
+  rimIntensity: number;
+  rimPosition: [number, number, number];
+  environmentIntensity: number;
+  exposure: number;
+  glint: SwordGlintProfile;
+}
+
 export type StrikeZone =
   | 'head'
   | 'chest'
@@ -54,6 +91,7 @@ export interface LevelConfig {
   name: string;
   environment: EnvironmentId;
   environmentTitle: string;
+  defaultTimeOfDay: TimeOfDayPresetId;
   enemyName: string;
   enemyTitle: string;
   combatStyle: string;

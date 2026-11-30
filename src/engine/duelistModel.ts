@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { LevelConfig, StrikeZone } from '../game/types';
-import { buildEnemyWeapon } from './swordModel';
+import { buildEnemyWeapon, type SwordGlintHandle } from './swordModel';
 import { createContactShadowTexture } from './textures';
 
 export interface DuelistRig {
@@ -17,6 +17,7 @@ export interface DuelistRig {
   hitMeshes: THREE.Mesh[];
   zoneTargets: THREE.Mesh[];
   zoneRings: Record<StrikeZone, THREE.Mesh>;
+  weaponGlint: SwordGlintHandle;
   flashMaterials: THREE.MeshStandardMaterial[];
   baseColors: Map<THREE.MeshStandardMaterial, THREE.Color>;
   dispose: () => void;
@@ -326,7 +327,7 @@ export function buildDuelistModel(level: LevelConfig): DuelistRig {
   weaponPivot.rotation.x = Math.PI * 0.36;
   rightElbow.add(weaponPivot);
 
-  const weaponMesh = buildEnemyWeapon(
+  const { rig: weaponMesh, glint: weaponGlint } = buildEnemyWeapon(
     level.environment,
     level.palette.bladeMetal,
     level.palette.armorSecondary,
@@ -387,10 +388,12 @@ export function buildDuelistModel(level: LevelConfig): DuelistRig {
     hitMeshes,
     zoneTargets,
     zoneRings,
+    weaponGlint,
     flashMaterials,
     baseColors,
     dispose: () => {
       shadowTex.dispose();
+      weaponGlint.dispose();
       root.traverse((obj) => {
         const m = obj as THREE.Mesh;
         if (m.isMesh) {
