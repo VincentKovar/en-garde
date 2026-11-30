@@ -7,13 +7,15 @@ import { FencingSceneController, type HudSnapshot } from './engine/FencingScene'
 import { haptics } from './engine/haptics';
 import { createEmptyZoneBreakdown } from './game/combat';
 import { LEVELS } from './game/levels';
-import type { DefenseAction, GamePhase } from './game/types';
+import { ALL_TIME_OF_DAY_PRESETS, isTimeOfDayPresetId } from './game/lightingPresets';
+import type { DefenseAction, GamePhase, TimeOfDayPresetId } from './game/types';
 
-function createInitialHud(levelIndex: number): HudSnapshot {
+function createInitialHud(levelIndex: number, timeOfDay: TimeOfDayPresetId): HudSnapshot {
   const lvl = LEVELS[levelIndex] ?? LEVELS[0];
   return {
     phase: 'title',
     levelIndex,
+    timeOfDay,
     playerHp: 100,
     playerMaxHp: 100,
     playerStamina: 100,
@@ -30,6 +32,7 @@ function createInitialHud(levelIndex: number): HudSnapshot {
     hoveredZone: null,
     hoveredScreenPos: null,
     callout: null,
+    playerHurtPulse: null,
     stats: {
       damageDealt: 0,
       damageTaken: 0,
@@ -60,8 +63,18 @@ export default function App() {
     return 0;
   });
 
+  const [selectedTimeOfDay, setSelectedTimeOfDay] = useState<TimeOfDayPresetId>(() => {
+    if (typeof window !== 'undefined') {
+      const tod = new URLSearchParams(window.location.search).get('tod');
+      if (isTimeOfDayPresetId(tod)) return tod;
+    }
+    return (LEVELS[selectedLevelIndex] ?? LEVELS[0]).defaultTimeOfDay;
+  });
+
   const [phase, setPhase] = useState<GamePhase>('title');
-  const [hud, setHud] = useState<HudSnapshot>(() => createInitialHud(selectedLevelIndex));
+  const [hud, setHud] = useState<HudSnapshot>(() =>
+    createInitialHud(selectedLevelIndex, selectedTimeOfDay),
+  );
   const [muted, setMuted] = useState(false);
   const [hapticsEnabled, setHapticsEnabled] = useState(true);
 
@@ -69,6 +82,8 @@ export default function App() {
   phaseRef.current = phase;
   const levelIndexRef = useRef<number>(selectedLevelIndex);
   levelIndexRef.current = selectedLevelIndex;
+  const timeOfDayRef = useRef<TimeOfDayPresetId>(selectedTimeOfDay);
+  timeOfDayRef.current = selectedTimeOfDay;
 
   // Mirror game state onto document.body.dataset.state
   useEffect(() => {
@@ -86,12 +101,13 @@ export default function App() {
       levelIndexRef.current,
       (snap) => setHud(snap),
       (nextPhase) => setPhase(nextPhase),
+      timeOfDayRef.current,
     );
     controllerRef.current = controller;
 
     const params = new URLSearchParams(window.location.search);
     if (params.get('autostart') === '1') {
-      controller.startDuel(levelIndexRef.current);
+      controller.startDuel(levelIndexRef.current, timeOfDayRef.current);
     }
 
     return () => {
@@ -101,15 +117,30 @@ export default function App() {
   }, []);
 
   const handleSelectLevel = useCallback((idx: number) => {
+    const defaultPreset = (LEVELS[idx] ?? LEVELS[0]).defaultTimeOfDay;
     setSelectedLevelIndex(idx);
-    controllerRef.current?.previewLevel(idx);
+    setSelectedTimeOfDay(defaultPreset);
+    timeOfDayRef.current = defaultPreset;
+    controllerRef.current?.previewLevel(idx, defaultPreset);
   }, []);
+
+  const handleSelectTimeOfDay = useCallback((presetId: TimeOfDayPresetId) => {
+    setSelectedTimeOfDay(presetId);
+    timeOfDayRef.current = presetId;
+    controllerRef.current?.setTimeOfDay(presetId);
+  }, []);
+
+  const handleCycleTimeOfDay = useCallback(() => {
+    const idx = ALL_TIME_OF_DAY_PRESETS.indexOf(timeOfDayRef.current);
+    const next = ALL_TIME_OF_DAY_PRESETS[(idx + 1) % ALL_TIME_OF_DAY_PRESETS.length];
+    handleSelectTimeOfDay(next);
+  }, [handleSelectTimeOfDay]);
 
   const handleStartDuel = useCallback(() => {
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
-    controllerRef.current?.startDuel(levelIndexRef.current);
+    controllerRef.current?.startDuel(levelIndexRef.current, timeOfDayRef.current);
   }, []);
 
   const handlePause = useCallback(() => {
@@ -136,17 +167,20 @@ export default function App() {
 
   const handleNextLevel = useCallback(() => {
     const nextIdx = Math.min(LEVELS.length - 1, levelIndexRef.current + 1);
+    const nextPreset = (LEVELS[nextIdx] ?? LEVELS[0]).defaultTimeOfDay;
     setSelectedLevelIndex(nextIdx);
     levelIndexRef.current = nextIdx;
+    setSelectedTimeOfDay(nextPreset);
+    timeOfDayRef.current = nextPreset;
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
-    controllerRef.current?.startDuel(nextIdx);
+    controllerRef.current?.startDuel(nextIdx, nextPreset);
   }, []);
 
   const handleReturnTitle = useCallback(() => {
     controllerRef.current?.setPhase('title');
-    controllerRef.current?.previewLevel(levelIndexRef.current);
+    controllerRef.current?.previewLevel(levelIndexRef.current, timeOfDayRef.current);
   }, []);
 
   const handleToggleMute = useCallback(() => {
@@ -186,6 +220,11 @@ export default function App() {
         return;
       }
 
+      if (e.code === 'KeyL') {
+        handleCycleTimeOfDay();
+        return;
+      }
+
       if (e.code === 'Escape' || e.code === 'KeyP') {
         e.preventDefault();
         if (curPhase === 'playing') handlePause();
@@ -205,7 +244,15 @@ export default function App() {
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [handleNextLevel, handlePause, handleRestart, handleResume, handleStartDuel, handleToggleMute]);
+  }, [
+    handleCycleTimeOfDay,
+    handleNextLevel,
+    handlePause,
+    handleRestart,
+    handleResume,
+    handleStartDuel,
+    handleToggleMute,
+  ]);
 
   return (
     <main className="relative w-screen h-screen overflow-hidden bg-[#0d0c0b]">
@@ -220,7 +267,9 @@ export default function App() {
         <TitleScreen
           levels={LEVELS}
           selectedLevelIndex={selectedLevelIndex}
+          selectedTimeOfDay={selectedTimeOfDay}
           onSelectLevel={handleSelectLevel}
+          onSelectTimeOfDay={handleSelectTimeOfDay}
           onStart={handleStartDuel}
         />
       )}
@@ -232,6 +281,7 @@ export default function App() {
           hapticsEnabled={hapticsEnabled}
           onToggleMute={handleToggleMute}
           onToggleHaptics={handleToggleHaptics}
+          onCycleTimeOfDay={handleCycleTimeOfDay}
           onPause={handlePause}
           onTouchDefense={handleTouchDefense}
         />

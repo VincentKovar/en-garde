@@ -1,10 +1,141 @@
 import * as THREE from 'three';
-import type { EnvironmentId } from '../game/types';
+import type { SwordGlintOutput } from '../game/lightingPresets';
+import type { EnvironmentId, TimeOfDayPreset } from '../game/types';
+import { createGlintStarTexture } from './textures';
 
 export interface WeaponMaterials {
   steel: THREE.MeshPhysicalMaterial;
   hilt: THREE.MeshStandardMaterial;
   leather: THREE.MeshStandardMaterial;
+}
+
+export interface SwordGlintHandle {
+  bladeMesh: THREE.Mesh;
+  bladeMat: THREE.MeshPhysicalMaterial;
+  glintStrip: THREE.Mesh;
+  glintStripMat: THREE.MeshBasicMaterial;
+  glintStar: THREE.Sprite;
+  glintStarMat: THREE.SpriteMaterial;
+  glintTex: THREE.CanvasTexture;
+  bladeBaseOffset: number;
+  bladeLength: number;
+  isNegativeZ: boolean;
+  dispose: () => void;
+}
+
+export interface BuiltWeapon {
+  rig: THREE.Group;
+  glint: SwordGlintHandle;
+}
+
+export function applyPresetToSwordGlint(
+  handle: SwordGlintHandle,
+  preset: TimeOfDayPreset,
+): void {
+  const g = preset.glint;
+  handle.bladeMat.specularColor.set(g.specularColor);
+  handle.bladeMat.specularIntensity = g.specularIntensity;
+  handle.bladeMat.roughness = g.bladeRoughness;
+  handle.bladeMat.clearcoat = g.clearcoat;
+  handle.bladeMat.clearcoatRoughness = g.clearcoatRoughness;
+  handle.bladeMat.envMapIntensity = g.envMapIntensity;
+  handle.bladeMat.emissive.set(g.glintColor);
+  handle.bladeMat.needsUpdate = true;
+
+  handle.glintStripMat.color.set(g.glintColor);
+  handle.glintStarMat.color.set(g.glintColor);
+}
+
+export function updateSwordGlintVisual(
+  handle: SwordGlintHandle,
+  response: SwordGlintOutput,
+  preset: TimeOfDayPreset,
+): void {
+  const glintCfg = preset.glint;
+  const clamped = Math.min(1.6, Math.max(0.02, response.intensity));
+
+  handle.bladeMat.emissiveIntensity = clamped * 0.24;
+  handle.glintStripMat.opacity = Math.min(0.88, clamped * 0.42);
+
+  const dist = handle.bladeBaseOffset + response.hotspotT * handle.bladeLength;
+  if (handle.isNegativeZ) {
+    handle.glintStar.position.set(0, 0.014, -dist);
+  } else {
+    handle.glintStar.position.set(0, dist, 0.018);
+  }
+
+  const starScale = (0.12 + 0.16 * clamped) * glintCfg.glintSize;
+  handle.glintStar.scale.set(starScale, starScale, 1);
+  handle.glintStarMat.opacity = Math.min(0.95, clamped * (preset.id === 'fog' ? 0.35 : 0.72));
+}
+
+function attachBladeGlintRig(
+  parent: THREE.Group,
+  bladeMesh: THREE.Mesh,
+  bladeMat: THREE.MeshPhysicalMaterial,
+  bladeBaseOffset: number,
+  bladeLength: number,
+  isNegativeZ: boolean,
+): SwordGlintHandle {
+  const glintTex = createGlintStarTexture();
+
+  const stripGeo = isNegativeZ
+    ? new THREE.BoxGeometry(0.011, 0.015, bladeLength * 0.78)
+    : new THREE.BoxGeometry(0.013, bladeLength * 0.78, 0.016);
+
+  const glintStripMat = new THREE.MeshBasicMaterial({
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.25,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+
+  const glintStrip = new THREE.Mesh(stripGeo, glintStripMat);
+  const stripCenter = bladeBaseOffset + bladeLength * 0.48;
+  if (isNegativeZ) {
+    glintStrip.position.set(0, 0.002, -stripCenter);
+  } else {
+    glintStrip.position.set(0, stripCenter, 0.002);
+  }
+  parent.add(glintStrip);
+
+  const glintStarMat = new THREE.SpriteMaterial({
+    map: glintTex,
+    color: 0xffffff,
+    transparent: true,
+    opacity: 0.5,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+    depthTest: true,
+  });
+  const glintStar = new THREE.Sprite(glintStarMat);
+  glintStar.scale.set(0.18, 0.18, 1);
+  if (isNegativeZ) {
+    glintStar.position.set(0, 0.014, -(bladeBaseOffset + bladeLength * 0.55));
+  } else {
+    glintStar.position.set(0, bladeBaseOffset + bladeLength * 0.55, 0.018);
+  }
+  parent.add(glintStar);
+
+  return {
+    bladeMesh,
+    bladeMat,
+    glintStrip,
+    glintStripMat,
+    glintStar,
+    glintStarMat,
+    glintTex,
+    bladeBaseOffset,
+    bladeLength,
+    isNegativeZ,
+    dispose: () => {
+      stripGeo.dispose();
+      glintStripMat.dispose();
+      glintStarMat.dispose();
+      glintTex.dispose();
+    },
+  };
 }
 
 function createDiamondBladeGeometry(length: number, baseWidth: number, thickness: number): THREE.BufferGeometry {
@@ -50,16 +181,18 @@ function createCurvedCutlassGeometry(length: number, width: number): THREE.Buffe
   return geo;
 }
 
-export function buildPlayerRapierRig(): THREE.Group {
+export function buildPlayerRapierRig(): BuiltWeapon {
   const rig = new THREE.Group();
 
   const steelMat = new THREE.MeshPhysicalMaterial({
     color: 0xe3e8ef,
     metalness: 0.95,
-    roughness: 0.16,
-    anisotropy: 0.8,
-    clearcoat: 0.25,
-    clearcoatRoughness: 0.15,
+    roughness: 0.14,
+    anisotropy: 0.85,
+    clearcoat: 0.65,
+    clearcoatRoughness: 0.12,
+    specularColor: new THREE.Color(0xffffff),
+    specularIntensity: 1.5,
   });
 
   const brassMat = new THREE.MeshStandardMaterial({
@@ -149,7 +282,8 @@ export function buildPlayerRapierRig(): THREE.Group {
   rig.add(cup);
 
   // 7. Tapered Rapier Blade extending forward along -Z
-  const bladeGeo = createDiamondBladeGeometry(0.96, 0.036, 0.01);
+  const bladeLength = 0.96;
+  const bladeGeo = createDiamondBladeGeometry(bladeLength, 0.036, 0.01);
   bladeGeo.rotateX(-Math.PI * 0.5);
   const blade = new THREE.Mesh(bladeGeo, steelMat);
   blade.position.set(0, 0, -0.03);
@@ -164,21 +298,26 @@ export function buildPlayerRapierRig(): THREE.Group {
   fuller.position.set(0, 0, -0.35);
   rig.add(fuller);
 
-  return rig;
+  const glint = attachBladeGlintRig(rig, blade, steelMat, 0.03, bladeLength, true);
+  return { rig, glint };
 }
 
 export function buildEnemyWeapon(
   env: EnvironmentId,
   bladeHex: string,
   hiltHex: string,
-): THREE.Group {
+): BuiltWeapon {
   const weapon = new THREE.Group();
 
   const bladeMat = new THREE.MeshPhysicalMaterial({
     color: new THREE.Color(bladeHex),
     metalness: 0.94,
-    roughness: 0.18,
-    anisotropy: 0.75,
+    roughness: 0.16,
+    anisotropy: 0.78,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.12,
+    specularColor: new THREE.Color(0xffffff),
+    specularIntensity: 1.4,
   });
 
   const hiltMat = new THREE.MeshStandardMaterial({
@@ -203,9 +342,12 @@ export function buildEnemyWeapon(
   grip.position.set(0, -0.06, 0);
   weapon.add(grip);
 
+  let bladeMesh: THREE.Mesh;
+  let bladeLength = 0.95;
+
   // Guard & Blade tailored by environment/enemy style
   if (env === 'pirate_ship') {
-    // Curved cutlass + brass hand guard
+    bladeLength = 0.84;
     const guardCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0.01, -0.05),
       new THREE.Vector3(0.045, -0.03, -0.06),
@@ -217,13 +359,13 @@ export function buildEnemyWeapon(
     cross.position.set(0, 0.01, 0);
     weapon.add(cross);
 
-    const blade = new THREE.Mesh(createCurvedCutlassGeometry(0.84, 0.075), bladeMat);
-    blade.rotation.y = Math.PI * 0.5;
-    blade.position.set(0, 0.015, 0);
-    blade.castShadow = true;
-    weapon.add(blade);
+    bladeMesh = new THREE.Mesh(createCurvedCutlassGeometry(bladeLength, 0.075), bladeMat);
+    bladeMesh.rotation.y = Math.PI * 0.5;
+    bladeMesh.position.set(0, 0.015, 0);
+    bladeMesh.castShadow = true;
+    weapon.add(bladeMesh);
   } else if (env === 'medieval_street') {
-    // Gilded swept-hilt rapier
+    bladeLength = 1.02;
     const ring = new THREE.Mesh(new THREE.TorusGeometry(0.055, 0.007, 10, 20), hiltMat);
     ring.rotation.x = Math.PI * 0.5;
     ring.position.set(0, 0.015, 0);
@@ -234,12 +376,12 @@ export function buildEnemyWeapon(
     cross.position.set(0, 0.01, 0);
     weapon.add(cross);
 
-    const blade = new THREE.Mesh(createDiamondBladeGeometry(1.02, 0.034, 0.01), bladeMat);
-    blade.position.set(0, 0.02, 0);
-    blade.castShadow = true;
-    weapon.add(blade);
+    bladeMesh = new THREE.Mesh(createDiamondBladeGeometry(bladeLength, 0.034, 0.01), bladeMat);
+    bladeMesh.position.set(0, 0.02, 0);
+    bladeMesh.castShadow = true;
+    weapon.add(bladeMesh);
   } else if (env === 'icy_caverns') {
-    // Runed Frost Estoc
+    bladeLength = 1.06;
     const cross = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.024, 0.032), hiltMat);
     cross.position.set(0, 0.01, 0);
     weapon.add(cross);
@@ -256,21 +398,22 @@ export function buildEnemyWeapon(
     runeCore.position.set(0, 0.39, 0);
     weapon.add(runeCore);
 
-    const blade = new THREE.Mesh(createDiamondBladeGeometry(1.06, 0.054, 0.014), bladeMat);
-    blade.position.set(0, 0.02, 0);
-    blade.castShadow = true;
-    weapon.add(blade);
+    bladeMesh = new THREE.Mesh(createDiamondBladeGeometry(bladeLength, 0.054, 0.014), bladeMat);
+    bladeMesh.position.set(0, 0.02, 0);
+    bladeMesh.castShadow = true;
+    weapon.add(bladeMesh);
   } else {
-    // Castle Knight Arming Sword
+    bladeLength = 0.95;
     const cross = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.022, 0.03), hiltMat);
     cross.position.set(0, 0.01, 0);
     weapon.add(cross);
 
-    const blade = new THREE.Mesh(createDiamondBladeGeometry(0.95, 0.056, 0.013), bladeMat);
-    blade.position.set(0, 0.02, 0);
-    blade.castShadow = true;
-    weapon.add(blade);
+    bladeMesh = new THREE.Mesh(createDiamondBladeGeometry(bladeLength, 0.056, 0.013), bladeMat);
+    bladeMesh.position.set(0, 0.02, 0);
+    bladeMesh.castShadow = true;
+    weapon.add(bladeMesh);
   }
 
-  return weapon;
+  const glint = attachBladeGlintRig(weapon, bladeMesh, bladeMat, 0.02, bladeLength, false);
+  return { rig: weapon, glint };
 }

@@ -215,3 +215,50 @@ export function createContactShadowTexture(): THREE.CanvasTexture {
   tex.needsUpdate = true;
   return tex;
 }
+
+export function createGlintStarTexture(): THREE.CanvasTexture {
+  const size = 128;
+  const [canvas, ctx] = makeCanvas(size);
+  const cx = size * 0.5;
+  const cy = size * 0.5;
+
+  // Soft core radial glow
+  const glow = ctx.createRadialGradient(cx, cy, 1, cx, cy, size * 0.46);
+  glow.addColorStop(0, 'rgba(255, 255, 255, 1)');
+  glow.addColorStop(0.22, 'rgba(255, 255, 255, 0.72)');
+  glow.addColorStop(0.55, 'rgba(255, 255, 255, 0.16)');
+  glow.addColorStop(1, 'rgba(255, 255, 255, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, size, size);
+
+  // Crisp 4-point sword specular flare rays
+  const drawRay = (len: number, width: number, angle: number) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    const rayGrad = ctx.createLinearGradient(-len, 0, len, 0);
+    rayGrad.addColorStop(0, 'rgba(255, 255, 255, 0)');
+    rayGrad.addColorStop(0.35, 'rgba(255, 255, 255, 0.55)');
+    rayGrad.addColorStop(0.5, 'rgba(255, 255, 255, 1)');
+    rayGrad.addColorStop(0.65, 'rgba(255, 255, 255, 0.55)');
+    rayGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+    ctx.fillStyle = rayGrad;
+    ctx.beginPath();
+    ctx.moveTo(-len, 0);
+    ctx.quadraticCurveTo(0, -width, len, 0);
+    ctx.quadraticCurveTo(0, width, -len, 0);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  drawRay(size * 0.48, 3.8, 0);
+  drawRay(size * 0.48, 3.8, Math.PI * 0.5);
+  drawRay(size * 0.28, 2.2, Math.PI * 0.25);
+  drawRay(size * 0.28, 2.2, -Math.PI * 0.25);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.needsUpdate = true;
+  return tex;
+}
+

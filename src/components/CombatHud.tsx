@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { HudSnapshot } from '../engine/FencingScene';
 import { LEVELS, STRIKE_ZONES } from '../game/levels';
+import { TIME_OF_DAY_PRESETS } from '../game/lightingPresets';
 import type { DefenseAction } from '../game/types';
+import { BloodSplatterOverlay } from './BloodSplatterOverlay';
 
 interface CombatHudProps {
   hud: HudSnapshot;
@@ -9,6 +11,7 @@ interface CombatHudProps {
   hapticsEnabled: boolean;
   onToggleMute: () => void;
   onToggleHaptics: () => void;
+  onCycleTimeOfDay: () => void;
   onPause: () => void;
   onTouchDefense: (defense: DefenseAction) => void;
 }
@@ -19,10 +22,12 @@ export function CombatHud({
   hapticsEnabled,
   onToggleMute,
   onToggleHaptics,
+  onCycleTimeOfDay,
   onPause,
   onTouchDefense,
 }: CombatHudProps) {
   const level = LEVELS[hud.levelIndex];
+  const timePreset = TIME_OF_DAY_PRESETS[hud.timeOfDay];
 
   // Delayed trailing ghost bars for player & enemy HP
   const [playerGhostHp, setPlayerGhostHp] = useState(hud.playerHp);
@@ -58,6 +63,8 @@ export function CombatHud({
 
   return (
     <div className="fixed inset-0 z-10 pointer-events-none flex flex-col justify-between p-3 sm:p-5">
+      <BloodSplatterOverlay hurtPulse={hud.playerHurtPulse} />
+
       {/* Subtle low-HP crimson peripheral vignette */}
       {lowHpDanger && (
         <div
@@ -139,6 +146,13 @@ export function CombatHud({
           </span>
           <div className="flex items-center gap-3 text-[11px] text-[#afa088] mt-0.5 tabular-nums">
             <span>{formatClock(hud.stats.elapsedSeconds)}</span>
+            <span className="inline-flex items-center gap-1 text-[#d5c6ab]">
+              <span
+                className="w-2 h-2 border border-black/50"
+                style={{ backgroundColor: timePreset.swatchHex }}
+              />
+              {timePreset.label}
+            </span>
             {hud.stats.comboStreak > 1 && (
               <span className="text-[#ffd275] font-semibold">
                 {hud.stats.comboStreak}× Chain
@@ -237,6 +251,40 @@ export function CombatHud({
                 <rect x="7" y="4" width="10" height="16" rx="2" />
                 <path d="M3 9v6M21 9v6" />
               </svg>
+            </button>
+
+            <button
+              type="button"
+              tabIndex={-1}
+              data-testid="tod-cycle-btn"
+              aria-label={`Cycle time of day lighting (current: ${timePreset.label})`}
+              title={`Lighting: ${timePreset.label} [L]`}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                onCycleTimeOfDay();
+              }}
+              className="w-8 h-8 flex items-center justify-center border border-[#5e4d34] text-[#e6d7bc] hover:border-[#d4a34a] hover:text-white cursor-pointer"
+              style={{ backgroundColor: 'rgba(15, 13, 11, 0.86)' }}
+            >
+              {hud.timeOfDay === 'noon' ? (
+                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2">
+                  <circle cx="12" cy="12" r="4" />
+                  <path d="M12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1" />
+                </svg>
+              ) : hud.timeOfDay === 'sunset' ? (
+                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M17 16a5 5 0 00-10 0" />
+                  <path d="M3 16h18M5 20h14M12 5v3M5.6 9.6l2.1 2.1M18.4 9.6l-2.1 2.1" />
+                </svg>
+              ) : hud.timeOfDay === 'midnight' ? (
+                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M20 14.5A8 8 0 019.5 4a7 7 0 1010.5 10.5z" />
+                </svg>
+              ) : (
+                <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M4 9h16M3 13h18M5 17h14" />
+                </svg>
+              )}
             </button>
 
             <button
