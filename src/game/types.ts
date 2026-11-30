@@ -71,6 +71,8 @@ export interface LevelConfig {
   enemyParryChance: number;
   /** Chance an attack is a feint that switches target partway through the windup. */
   enemyFeintChance: number;
+  /** Stretches this opponent's attack windups (warning time). 1 = normal, 1.15 = 15% more time to read and parry. */
+  enemyWindupScale?: number;
   attackWeights: Record<StrikeZone, number>;
   palette: {
     armorPrimary: string;

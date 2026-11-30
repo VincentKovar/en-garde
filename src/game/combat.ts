@@ -33,6 +33,8 @@ export const QUICK_RIPOSTE_MIN_WINDUP = 0.36;
 /** A feint switches target partway through the windup and buys this much extra time to answer it. */
 export const FEINT_EXTENSION = 0.3;
 export const RETREAT_DURATION = 0.42;
+/** When retreating during an enemy windup, the retreat lasts until the blow lands plus this margin. */
+export const RETREAT_COVER_MARGIN = 0.12;
 export const RETREAT_COOLDOWN = 0.52;
 export const RETREAT_STAMINA_COST = 10;
 export const MIN_ATTACK_STAMINA = 14;
@@ -228,9 +230,14 @@ export function setPlayerDefense(state: DuelState, defense: DefenseAction): void
       p.stamina >= RETREAT_STAMINA_COST
     ) {
       p.stamina = Math.max(0, p.stamina - RETREAT_STAMINA_COST);
+      // Stepping back while the enemy winds up is a read: hold the retreat until the blow lands,
+      // so an early, correct answer is never punished by the retreat ending too soon.
+      const e = state.enemy;
+      const retreatDuration =
+        e.action === 'windup' ? Math.max(RETREAT_DURATION, e.actionTimer + RETREAT_COVER_MARGIN) : RETREAT_DURATION;
       p.action = 'retreating';
-      p.actionDuration = RETREAT_DURATION;
-      p.actionTimer = RETREAT_DURATION;
+      p.actionDuration = retreatDuration;
+      p.actionTimer = retreatDuration;
       p.defense = 'retreat';
       p.defenseHoldTime = 0;
       p.retreatCooldown = RETREAT_COOLDOWN;
@@ -281,10 +288,11 @@ function startEnemyQuickRiposte(state: DuelState, rng: () => number): void {
   e.defense = 'none';
   e.activeZone = zone;
   e.action = 'windup';
-  e.actionDuration = Math.max(
-    QUICK_RIPOSTE_MIN_WINDUP,
-    QUICK_RIPOSTE_WINDUP / Math.sqrt(state.level.enemySpeedMultiplier),
-  );
+  e.actionDuration =
+    Math.max(
+      QUICK_RIPOSTE_MIN_WINDUP,
+      QUICK_RIPOSTE_WINDUP / Math.sqrt(state.level.enemySpeedMultiplier),
+    ) * (state.level.enemyWindupScale ?? 1);
   e.actionTimer = e.actionDuration;
   e.hasDealtActiveHit = false;
   state.enemyWindupDuration = e.actionDuration;
@@ -753,7 +761,7 @@ function tryStartEnemyAttack(state: DuelState, rng: () => number): void {
   // Readable enemy windup scaled by level speed
   // Windups shrink gently with level (square root) so later duelists stay readable by humans.
   const baseEnemyWindup = 0.62 / Math.sqrt(state.level.enemySpeedMultiplier);
-  e.actionDuration = Math.max(0.36, baseEnemyWindup);
+  e.actionDuration = Math.max(0.36, baseEnemyWindup) * (state.level.enemyWindupScale ?? 1);
   e.actionTimer = e.actionDuration;
   state.enemyWindupDuration = e.actionDuration;
   state.enemyFeintTimer =

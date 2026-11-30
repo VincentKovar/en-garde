@@ -238,3 +238,20 @@ test('a feint switches the attack to a different guard partway through the windu
     STRIKE_ZONES[firstZone!].counteredBy,
   );
 });
+
+test('an early S retreat during a long thrust windup still counters the thrust', () => {
+  const state = createDuelState(0);
+  state.enemy.action = 'windup';
+  state.enemy.activeZone = 'chest';
+  state.enemy.actionDuration = 0.8;
+  state.enemy.actionTimer = 0.8;
+  state.enemy.hasDealtActiveHit = false;
+  state.enemyWindupDuration = 0.8;
+
+  // Pressed right at the start of the windup, longer than a plain retreat lasts.
+  setPlayerDefense(state, 'retreat');
+  for (let i = 0; i < 25; i++) stepDuelState(state, 0.04, () => 0.99);
+
+  assert.equal(state.player.hp, state.player.maxHp, 'Early retreat should still dodge the thrust');
+  assert.ok(state.stats.parriesAndCounters >= 1, 'Early retreat should count as a thrust counter');
+});

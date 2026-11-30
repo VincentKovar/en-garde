@@ -103,13 +103,15 @@ export const LEVELS: LevelConfig[] = [
     enemyMaxStamina: 100,
     enemySpeedMultiplier: 1.0,
     enemyStaminaRecharge: 14,
-    enemyBlockChance: 0.5,
+    enemyBlockChance: 0.4,
     enemyAttackCooldownMin: 1.35,
     enemyAttackCooldownMax: 2.15,
     enemyComboChance: 0.15,
     enemyCounterParryChance: 0.30,
     enemyParryChance: 0.25,
     enemyFeintChance: 0.0,
+    // Playtest 1: humans needed more warning time to find the parry key.
+    enemyWindupScale: 1.15,
     attackWeights: {
       head: 0.28,
       chest: 0.26,

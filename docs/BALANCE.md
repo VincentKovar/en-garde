@@ -42,8 +42,9 @@ All in `src/game/combat.ts` (top of file) unless noted.
 | `FEINT_EXTENSION` | 0.3 | More time to react to a feint |
 | `PLAYER_DAMAGE_SCALE` | 0.38 | Shorter duels, easier |
 | `ENEMY_DAMAGE_SCALE` | 1.0 | Harder |
+| `RETREAT_COVER_MARGIN` | 0.12 | An S retreat pressed during a windup lasts until the blow lands, plus this |
 
-Per level in `src/game/levels.ts`: `enemyBlockChance`, `enemyParryChance`, `enemyCounterParryChance`,
+Per level in `src/game/levels.ts`: `enemyWindupScale` (optional, 1 = normal; 1.15 = 15% more warning time), `enemyBlockChance`, `enemyParryChance`, `enemyCounterParryChance`,
 `enemyFeintChance`, `enemySpeedMultiplier`, attack cooldowns, combo chance.
 
 ## Simulator results after the change
@@ -57,6 +58,22 @@ Per level in `src/game/levels.ts`: `enemyBlockChance`, `enemyParryChance`, `enem
 | Skilled parrier | 100%, 29s, hp 97 | 100%, 31s, hp 96 | 100%, 33s, hp 93 | 100%, 35s, hp 90 |
 
 Exchanges of 3 or more clashes: about 20% at level 1, rising to about 40% at level 4.
+
+## Playtest log
+
+### Playtest 1 (2026-11-18, Vincent, desktop)
+
+What it felt like: could not beat Sir Aldric. Parry warnings came too fast to find the key.
+Mashing did not work (good). Rallies felt longer and more satisfying (good). Strikes felt hard to land.
+
+Changes:
+- Level 1 `enemyWindupScale` 1.15: Sir Aldric's windups 0.62s to 0.71s, quick ripostes 0.50s to 0.58s.
+- Level 1 `enemyBlockChance` 0.5 to 0.4: more of your strikes land.
+- Rule fix: an S retreat pressed early in a thrust windup used to run out before the thrust arrived.
+  It now holds until the blow lands (`RETREAT_COVER_MARGIN`). Longer windups exposed this; new test covers it.
+
+Simulator, level 1, before and after: all bots still win 100%. Reactive bot hp left 89 to 91,
+parry-only 83 to 87, masher 78 to 79. Levels 2 to 4 unchanged within noise.
 
 ## Open questions for playtesting
 
