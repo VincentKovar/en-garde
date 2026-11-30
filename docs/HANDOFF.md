@@ -1,4 +1,50 @@
-# Handoff: 2026-11-18 (from a Claude chat session to Claude Code)
+# Handoff
+
+## Session 2: 2026-11-18 to 2026-11-30 (Claude Code)
+
+### Branches (all on GitHub)
+
+- `main`: the Google AI Studio version (time-of-day lighting, sword glints, blood splatter). Untouched.
+- `swashbuckler-balance`: combat rules plus playtest 1 tuning. Untouched since.
+- `combined-version`: **the working branch.** Both of the above merged, plus the new graphics. Work here.
+  Do not send changes to this branch from AI Studio; only one tool should edit it.
+
+### Done
+
+1. Playtest 1 tuning for Sir Aldric (longer windups, fewer blocks) and the early-retreat fix. See `docs/BALANCE.md`.
+2. Merged the AI Studio work with the swashbuckler work on `combined-version`. 19 tests pass.
+3. Graphics upgrade, level 1 only, in the style of the Brazen Head oracle (turned plates, brass trim, rivets, emblems):
+   - Sir Aldric rebuilt in full plate: `src/engine/knightModel.ts`, toolkit in `src/engine/armorKit.ts`.
+   - Castle Courtyard dressing: `src/engine/castleDetails.ts` (dark gatehouse behind him for a readable silhouette,
+     banners, torches, pennant, props, dueling circle, dust).
+   - Hammered steel and chainmail textures in `src/engine/textures.ts`.
+   - Readability rule: the opponent must stand out from the wall behind him in every lighting preset (checked at Noon and Midnight).
+   - 60 fps on desktop. **Not yet tested on a phone.**
+
+### Next: the other three opponents and rooms
+
+Vincent's art direction (2026-11-30). Sir Aldric stays in heavy plate on purpose: it suits a slow, easier first opponent.
+The other three should feel like swashbuckler films: Musketeers, Errol Flynn, Tyrone Power, Zorro.
+Light costume, not plate armor.
+
+- **Captain Vane (Pirate Ship Deck):** the feel of the TV show *Black Sails*. Weathered Golden Age pirate captain.
+- **Duchess Isolde (Medieval Street):** derring-do, Musketeers or *The Scarlet Pimpernel*.
+- **Warden Kael (Icy Caverns):** fur trim on his costume, a beard and mighty arms.
+
+Approach: dress each in its own file like `knightModel.ts`, keeping the same skeleton, hit zones and animation
+(`duelistModel.ts` routes by `level.environment`). Then enrich each room the way `castleDetails.ts` does.
+
+### Open items
+
+- Sir Aldric's difficulty: Vincent won once and still finds it hard. Plan: make him slower and easier to match his heavy armor.
+- W parries: Vincent misses many. No bug found (W is handled like every other guard). Next playtest, note which word
+  flashes on a miss: BLOCKED (too early or held), WRONG GUARD, or HIT! (too late).
+- Phone test of the new graphics.
+- Roadmap 1 (visible blade clash) is still the top gameplay item.
+
+---
+
+## Session 1: 2026-11-18 (from a Claude chat session to Claude Code)
 
 ## What happened
 
