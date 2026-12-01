@@ -8,6 +8,7 @@ import {
 import { addCastleDetails } from './castleDetails';
 import { addShipDetails } from './shipDetails';
 import { addStreetDetails } from './streetDetails';
+import { addCavernDetails } from './cavernDetails';
 
 export interface BuiltEnvironment {
   group: THREE.Group;
@@ -586,24 +587,18 @@ export function buildEnvironment(
     icicles.computeBoundingSphere();
     group.add(icicles);
 
-    // Glowing iron brazier on left
-    const ironMat = track(
-      new THREE.MeshStandardMaterial({ color: 0x222933, metalness: 0.8, roughness: 0.4 }),
-    );
-    const brazierBowl = new THREE.Mesh(track(new THREE.CylinderGeometry(0.45, 0.22, 1.1, 8)), ironMat);
-    brazierBowl.position.set(-3.4, 0.55, -3.8);
-    group.add(brazierBowl);
+    // Rune circle, crystals, frozen ruins, boulders, tripod brazier, embers and snow
+    const cavernDetails = addCavernDetails({
+      group,
+      brazierLight,
+      isSoftwareGl,
+      getAccentScale: () => accentScale,
+    });
+    disposables.push(cavernDetails);
 
-    const ember = new THREE.Mesh(
-      track(new THREE.DodecahedronGeometry(0.28, 0)),
-      track(new THREE.MeshBasicMaterial({ color: 0xff8b38 })),
-    );
-    ember.position.set(-3.4, 1.15, -3.8);
-    group.add(ember);
-
-    updateFn = (elapsed) => {
+    updateFn = (elapsed, dt) => {
       brazierLight.intensity = (3.8 + Math.sin(elapsed * 8.4) * 0.55) * accentScale;
-      ember.scale.setScalar(0.92 + Math.sin(elapsed * 9.5) * 0.1);
+      cavernDetails.update(elapsed, dt);
     };
   }
 

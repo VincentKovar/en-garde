@@ -192,9 +192,23 @@ export function createParticles(
     seed[i] = Math.random() * 100;
   }
   geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  // Soft round dot, so particles read as flakes and sparks rather than squares
+  const dotCanvas = document.createElement('canvas');
+  dotCanvas.width = 32;
+  dotCanvas.height = 32;
+  const dg = dotCanvas.getContext('2d')!;
+  const grad = dg.createRadialGradient(16, 16, 0, 16, 16, 16);
+  grad.addColorStop(0, 'rgba(255,255,255,1)');
+  grad.addColorStop(0.45, 'rgba(255,255,255,0.8)');
+  grad.addColorStop(1, 'rgba(255,255,255,0)');
+  dg.fillStyle = grad;
+  dg.fillRect(0, 0, 32, 32);
+  const dot = new THREE.CanvasTexture(dotCanvas);
   const mat = new THREE.PointsMaterial({
+    map: dot,
+    alphaTest: 0.02,
     color: o.color,
-    size: o.size,
+    size: o.size * 1.6,
     transparent: true,
     opacity: o.opacity,
     depthWrite: false,
@@ -221,6 +235,7 @@ export function createParticles(
     dispose: () => {
       geo.dispose();
       mat.dispose();
+      dot.dispose();
     },
   };
 }

@@ -33,10 +33,22 @@
 - All four opponents checked readable at Midnight; strikes land on each model tested.
 - Frame rate for the three new models not measured (browser pane was hidden). Phone untested.
 
-### Next: rooms for Pirate Ship Deck, Medieval Street and Icy Caverns
+### Done 2026-11-30: all four rooms dressed
 
-Dress each the way `castleDetails.ts` does for the courtyard, keeping a calm, contrasting area directly behind
-the opponent so attacks stay readable.
+- Pirate Ship Deck (`src/engine/shipDetails.ts`): dark cabin door behind Vane, balustrade, stairs, wheel, cannons on
+  carriages, shrouds and ratlines, fighting top, billowed sail, Jolly Roger, lanterns with flames, props, rolling sea, distant ship.
+- Medieval Street (`src/engine/streetDetails.ts`): half-timbering, shuttered windows with flower boxes, arched doors,
+  lit shop windows, chimneys, swinging tavern and fencing-master signs, iron lanterns, puddles, cart, washing line, arch, moon.
+- Icy Caverns (`src/engine/cavernDetails.ts`): glowing rune circle, crystal clusters, ruined columns in ice, rune-stone,
+  boulders and drifts, tripod brazier with flames and embers, falling snow, a cool rim light behind Kael.
+- Shared props in `src/engine/propsKit.ts`. Every room checked at Midnight: opponents read clearly.
+- 60 fps measured on the title screen only; each new room not measured separately. Phone untested.
+
+### Next
+
+- Playtest all four levels, on desktop and phone.
+- Sir Aldric: make him slower and easier to suit his heavy armor (combat numbers: ask first, then run tests and sim).
+- Roadmap 1: visible blade clash.
 
 ### Original brief for the three opponents
 
