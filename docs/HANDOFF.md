@@ -21,7 +21,24 @@
    - Readability rule: the opponent must stand out from the wall behind him in every lighting preset (checked at Noon and Midnight).
    - 60 fps on desktop. **Not yet tested on a phone.**
 
-### Next: the other three opponents and rooms
+### Done 2026-11-30: the other three opponents (rooms not yet)
+
+- Captain Vane (`src/engine/pirateModel.ts`): Black Sails captain. No hat, long dark hair and beard, linen shirt,
+  oxblood waistcoat, long leather greatcoat with a swinging tail, red sash with two flintlocks, baldric, folded boots.
+- Duchess Isolde (`src/engine/duchessModel.ts`): Musketeer / Scarlet Pimpernel. Plumed cavalier hat, velvet domino
+  mask, chestnut curls, lace collar and cuffs, plum doublet with gold frogging, half-cloak, sash with bow, bucket boots.
+- Warden Kael (`src/engine/wardenModel.ts`): wolf-fur mantle, bare mighty arms with bracers and silver rings,
+  laced jerkin, kilt with fur hem, fur boots, red-gold hair, braided beard, circlet with a glowing ice gem.
+- Shared pieces in `src/engine/costumeKit.ts` (faces, hair, beards, sleeves, boots, capes); fur texture in `textures.ts`.
+- All four opponents checked readable at Midnight; strikes land on each model tested.
+- Frame rate for the three new models not measured (browser pane was hidden). Phone untested.
+
+### Next: rooms for Pirate Ship Deck, Medieval Street and Icy Caverns
+
+Dress each the way `castleDetails.ts` does for the courtyard, keeping a calm, contrasting area directly behind
+the opponent so attacks stay readable.
+
+### Original brief for the three opponents
 
 Vincent's art direction (2026-11-30). Sir Aldric stays in heavy plate on purpose: it suits a slow, easier first opponent.
 The other three should feel like swashbuckler films: Musketeers, Errol Flynn, Tyrone Power, Zorro.
