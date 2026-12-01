@@ -6,6 +6,8 @@ import {
   createWoodPlankTexture,
 } from './textures';
 import { addCastleDetails } from './castleDetails';
+import { addShipDetails } from './shipDetails';
+import { addStreetDetails } from './streetDetails';
 
 export interface BuiltEnvironment {
   group: THREE.Group;
@@ -366,31 +368,27 @@ export function buildEnvironment(
     sail.rotation.x = 0.08;
     shipGroup.add(sail);
 
-    // Brass cannons along gunwales
-    const barrelGeo = track(new THREE.CylinderGeometry(0.16, 0.22, 1.5, 12));
-    [-3.7, 3.7].forEach((x) => {
-      [-1.5, -4.5].forEach((z) => {
-        const cannon = new THREE.Mesh(barrelGeo, brassMat);
-        cannon.rotation.z = x < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-        cannon.position.set(x, 0.65, z);
-        cannon.castShadow = true;
-        shipGroup.add(cannon);
-      });
-    });
-
-    // Barrels & rope vignette
-    const barrelMesh = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.36, 0.34, 0.9, 12)),
+    // Cannons, rigging, quarterdeck, props, flag, sea and lanterns
+    const shipDetails = addShipDetails({
+      group,
+      shipGroup,
+      sail,
+      ocean,
+      lanternLight,
       darkTimberMat,
-    );
-    barrelMesh.position.set(-3.3, 0.45, -5.5);
-    shipGroup.add(barrelMesh);
+      brassMat,
+      maxAnisotropy,
+      isSoftwareGl,
+      getAccentScale: () => accentScale,
+    });
+    disposables.push(shipDetails);
 
-    updateFn = (elapsed) => {
+    updateFn = (elapsed, dt) => {
       shipGroup.rotation.z = Math.sin(elapsed * 1.1) * 0.028;
       shipGroup.rotation.x = Math.cos(elapsed * 0.85) * 0.015;
       sail.scale.z = 1 + Math.sin(elapsed * 2.2) * 0.1;
       lanternLight.intensity = (4.5 + Math.sin(elapsed * 6.5) * 0.35) * accentScale;
+      shipDetails.update(elapsed, dt);
     };
   } else if (envId === 'medieval_street') {
     // Warm street lantern lights
@@ -487,20 +485,24 @@ export function buildEnvironment(
     lintel.position.set(0, 6.8, -15);
     group.add(lintel);
 
-    // Street lantern globes
-    const lanternGlassMat = track(new THREE.MeshBasicMaterial({ color: 0xffc164 }));
-    [
-      [-3.5, 3.4, -2.5],
-      [3.5, 3.4, -5.5],
-    ].forEach(([lx, ly, lz]) => {
-      const globe = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.22, 0)), lanternGlassMat);
-      globe.position.set(lx, ly, lz);
-      group.add(globe);
+    // Facade detail, signs, lanterns, puddles, props, washing line, arch and moon
+    const streetDetails = addStreetDetails({
+      group,
+      plasterMat,
+      timberMat,
+      windowGlowMat,
+      archMat,
+      lanternLights: [lanternL, lanternR],
+      maxAnisotropy,
+      isSoftwareGl,
+      getAccentScale: () => accentScale,
     });
+    disposables.push(streetDetails);
 
-    updateFn = (elapsed) => {
+    updateFn = (elapsed, dt) => {
       lanternL.intensity = (5.2 + Math.sin(elapsed * 7.3) * 0.45) * accentScale;
       lanternR.intensity = (4.8 + Math.cos(elapsed * 6.1) * 0.45) * accentScale;
+      streetDetails.update(elapsed, dt);
     };
   } else {
     // icy_caverns
