@@ -364,3 +364,44 @@ export function createChainmailTexture(maxAnisotropy: number, repeat = 6): Proce
     bumpMap: configureTexture(bCanvas, false, repeat, repeat, maxAnisotropy),
   };
 }
+
+/** Thick pelt: layered strands for fur trims and mantles. Color map plus bump map. */
+export function createFurTexture(baseHex: string, tipHex: string, maxAnisotropy: number): ProceduralTextureSet {
+  const size = 256;
+  const rand = seededRandom(23);
+  const [cCanvas, c] = makeCanvas(size);
+  const [bCanvas, b] = makeCanvas(size);
+  c.fillStyle = baseHex;
+  c.fillRect(0, 0, size, size);
+  b.fillStyle = '#404040';
+  b.fillRect(0, 0, size, size);
+  for (let i = 0; i < 2600; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 8 + rand() * 18;
+    const ang = Math.PI / 2 + (rand() - 0.5) * 0.7;
+    const x2 = x + Math.cos(ang) * len;
+    const y2 = y + Math.sin(ang) * len;
+    const light = rand() < 0.5;
+    c.strokeStyle = light ? tipHex : 'rgba(0,0,0,0.28)';
+    c.globalAlpha = 0.35 + rand() * 0.4;
+    c.lineWidth = 0.8 + rand() * 1.2;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x2, y2);
+    c.stroke();
+    b.strokeStyle = light ? '#d0d0d0' : '#202020';
+    b.globalAlpha = 0.5;
+    b.lineWidth = 1.2;
+    b.beginPath();
+    b.moveTo(x, y);
+    b.lineTo(x2, y2);
+    b.stroke();
+  }
+  c.globalAlpha = 1;
+  b.globalAlpha = 1;
+  return {
+    map: configureTexture(cCanvas, true, 2, 2, maxAnisotropy),
+    bumpMap: configureTexture(bCanvas, false, 2, 2, maxAnisotropy),
+  };
+}

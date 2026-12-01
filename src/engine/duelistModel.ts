@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import type { LevelConfig, StrikeZone } from '../game/types';
 import { buildEnemyWeapon, type SwordGlintHandle } from './swordModel';
 import { createContactShadowTexture } from './textures';
-import { dressKnight } from './knightModel';
+import { dressKnight, type DressedFigure } from './knightModel';
+import { dressPirate } from './pirateModel';
 
 export interface DuelistRig {
   root: THREE.Group;
@@ -38,8 +39,9 @@ const ZONE_POSITIONS: Record<
 
 export function buildDuelistModel(level: LevelConfig): DuelistRig {
   const root = new THREE.Group();
-  // Sir Aldric has a fully detailed armor model; the other duelists use the classic shapes for now.
-  const isKnight = level.environment === 'castle';
+  // Duelists with a detailed model; any others use the classic shapes.
+  const DETAILED = new Set(['castle', 'pirate_ship']);
+  const isKnight = DETAILED.has(level.environment);
   let cape = null as unknown as THREE.Mesh;
   let disposeDressing: () => void = () => {};
 
@@ -349,16 +351,20 @@ export function buildDuelistModel(level: LevelConfig): DuelistRig {
   rightElbow.add(weaponPivot);
 
   if (isKnight) {
-    const dressed = dressKnight(
-      { pelvis, torso, headGroup, leftShoulder, leftElbow, rightShoulder, rightElbow, weaponPivot },
-      {
+    const skeleton = { pelvis, torso, headGroup, leftShoulder, leftElbow, rightShoulder, rightElbow, weaponPivot };
+    const palette = { primary: primaryMat, secondary: secondaryMat, cloth: clothMat, skin: skinMat, leather: darkBootMat };
+    let dressed: DressedFigure;
+    if (level.environment === 'pirate_ship') {
+      dressed = dressPirate(skeleton, palette);
+    } else {
+      dressed = dressKnight(skeleton, {
         steel: primaryMat,
         darkSteel: secondaryMat,
         cloth: clothMat,
         leather: darkBootMat,
         trimColor: level.palette.accentHex,
-      },
-    );
+      });
+    }
     cape = dressed.cape;
     flashMaterials.push(...dressed.flashMaterials);
     // Dressing may retint materials; record the final colors the hit flash returns to.
