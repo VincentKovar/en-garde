@@ -242,6 +242,8 @@ export interface LegOptions {
   girth?: number;
   /** 'bucket' = tall cavalier boots with a wide folded cuff; 'fur' = wrapped fur boots. */
   style: 'bucket' | 'fur';
+  /** Lace or linen boot-hose showing above a bucket cuff. */
+  cuffLining?: THREE.Material;
 }
 
 export function dressLegs(batch: PartBatch, sk: DuelistSkeleton, o: LegOptions): void {
@@ -264,6 +266,9 @@ export function dressLegs(batch: PartBatch, sk: DuelistSkeleton, o: LegOptions):
       // Wide folded-down cuff, flared like a bucket
       batch.add(lathe([[0.084 * g, -0.45], [0.112 * g, -0.39], [0.118 * g, -0.33]], 18), o.cuff);
       batch.add(trim(ellipsePoints(0.118 * g, 0.118 * g, -0.33, 18), 0.006, true), o.cuff);
+      if (o.cuffLining) {
+        batch.add(lathe([[0.1 * g, -0.36], [0.122 * g, -0.31], [0.13 * g, -0.29]], 18), o.cuffLining);
+      }
       // Spur leather (strap over the instep)
       batch.add(new THREE.TorusGeometry(0.062, 0.008, 4, 14), o.cuff, { pos: [0, -0.84, 0.01], rot: [Math.PI / 2 - 0.3, 0, 0], order: 'XYZ' });
     } else {

@@ -4,6 +4,7 @@ import { buildEnemyWeapon, type SwordGlintHandle } from './swordModel';
 import { createContactShadowTexture } from './textures';
 import { dressKnight, type DressedFigure } from './knightModel';
 import { dressPirate } from './pirateModel';
+import { dressDuchess } from './duchessModel';
 
 export interface DuelistRig {
   root: THREE.Group;
@@ -40,7 +41,7 @@ const ZONE_POSITIONS: Record<
 export function buildDuelistModel(level: LevelConfig): DuelistRig {
   const root = new THREE.Group();
   // Duelists with a detailed model; any others use the classic shapes.
-  const DETAILED = new Set(['castle', 'pirate_ship']);
+  const DETAILED = new Set(['castle', 'pirate_ship', 'medieval_street']);
   const isKnight = DETAILED.has(level.environment);
   let cape = null as unknown as THREE.Mesh;
   let disposeDressing: () => void = () => {};
@@ -356,6 +357,8 @@ export function buildDuelistModel(level: LevelConfig): DuelistRig {
     let dressed: DressedFigure;
     if (level.environment === 'pirate_ship') {
       dressed = dressPirate(skeleton, palette);
+    } else if (level.environment === 'medieval_street') {
+      dressed = dressDuchess(skeleton, palette);
     } else {
       dressed = dressKnight(skeleton, {
         steel: primaryMat,
