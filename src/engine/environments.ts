@@ -5,6 +5,10 @@ import {
   createStoneFlagTexture,
   createWoodPlankTexture,
 } from './textures';
+import { addCastleDetails } from './castleDetails';
+import { addShipDetails } from './shipDetails';
+import { addStreetDetails } from './streetDetails';
+import { addCavernDetails } from './cavernDetails';
 
 export interface BuiltEnvironment {
   group: THREE.Group;
@@ -207,18 +211,21 @@ export function buildEnvironment(
     group.add(merlons);
 
     // Flanking stone pillars & crimson heraldic banners
-    const bannerMat = track(
-      new THREE.MeshStandardMaterial({
-        color: 0x8e2424,
-        roughness: 0.88,
-        side: THREE.DoubleSide,
-      }),
-    );
     const goldMat = track(
       new THREE.MeshStandardMaterial({ color: 0xd4a34a, metalness: 0.8, roughness: 0.28 }),
     );
     const pillarGeo = track(new THREE.CylinderGeometry(0.42, 0.5, 5.2, 12));
     const bannerGeo = track(new THREE.PlaneGeometry(0.95, 2.8, 1, 6));
+
+    const details = addCastleDetails({
+      group,
+      wallMat,
+      goldMat,
+      maxAnisotropy,
+      isSoftwareGl,
+      getAccentScale: () => accentScale,
+    });
+    disposables.push(details);
 
     const banners: THREE.Mesh[] = [];
     [-5.6, 5.6].forEach((x) => {
@@ -229,7 +236,7 @@ export function buildEnvironment(
         pillar.receiveShadow = true;
         group.add(pillar);
 
-        const banner = new THREE.Mesh(bannerGeo, bannerMat);
+        const banner = new THREE.Mesh(bannerGeo, details.bannerMat);
         banner.position.set(x > 0 ? x - 0.52 : x + 0.52, 3.0, z);
         banner.rotation.y = x > 0 ? -Math.PI * 0.5 : Math.PI * 0.5;
         group.add(banner);
@@ -271,10 +278,11 @@ export function buildEnvironment(
     });
     group.add(rackGroup);
 
-    updateFn = (elapsed) => {
+    updateFn = (elapsed, dt) => {
       banners.forEach((b, idx) => {
         b.rotation.z = Math.sin(elapsed * 2.1 + idx) * 0.06;
       });
+      details.update(elapsed, dt);
     };
   } else if (envId === 'pirate_ship') {
     const lanternLight = new THREE.PointLight(0xff9933, 4.5, 16, 1.6);
@@ -361,31 +369,27 @@ export function buildEnvironment(
     sail.rotation.x = 0.08;
     shipGroup.add(sail);
 
-    // Brass cannons along gunwales
-    const barrelGeo = track(new THREE.CylinderGeometry(0.16, 0.22, 1.5, 12));
-    [-3.7, 3.7].forEach((x) => {
-      [-1.5, -4.5].forEach((z) => {
-        const cannon = new THREE.Mesh(barrelGeo, brassMat);
-        cannon.rotation.z = x < 0 ? Math.PI * 0.5 : -Math.PI * 0.5;
-        cannon.position.set(x, 0.65, z);
-        cannon.castShadow = true;
-        shipGroup.add(cannon);
-      });
-    });
-
-    // Barrels & rope vignette
-    const barrelMesh = new THREE.Mesh(
-      track(new THREE.CylinderGeometry(0.36, 0.34, 0.9, 12)),
+    // Cannons, rigging, quarterdeck, props, flag, sea and lanterns
+    const shipDetails = addShipDetails({
+      group,
+      shipGroup,
+      sail,
+      ocean,
+      lanternLight,
       darkTimberMat,
-    );
-    barrelMesh.position.set(-3.3, 0.45, -5.5);
-    shipGroup.add(barrelMesh);
+      brassMat,
+      maxAnisotropy,
+      isSoftwareGl,
+      getAccentScale: () => accentScale,
+    });
+    disposables.push(shipDetails);
 
-    updateFn = (elapsed) => {
+    updateFn = (elapsed, dt) => {
       shipGroup.rotation.z = Math.sin(elapsed * 1.1) * 0.028;
       shipGroup.rotation.x = Math.cos(elapsed * 0.85) * 0.015;
       sail.scale.z = 1 + Math.sin(elapsed * 2.2) * 0.1;
       lanternLight.intensity = (4.5 + Math.sin(elapsed * 6.5) * 0.35) * accentScale;
+      shipDetails.update(elapsed, dt);
     };
   } else if (envId === 'medieval_street') {
     // Warm street lantern lights
@@ -482,20 +486,24 @@ export function buildEnvironment(
     lintel.position.set(0, 6.8, -15);
     group.add(lintel);
 
-    // Street lantern globes
-    const lanternGlassMat = track(new THREE.MeshBasicMaterial({ color: 0xffc164 }));
-    [
-      [-3.5, 3.4, -2.5],
-      [3.5, 3.4, -5.5],
-    ].forEach(([lx, ly, lz]) => {
-      const globe = new THREE.Mesh(track(new THREE.OctahedronGeometry(0.22, 0)), lanternGlassMat);
-      globe.position.set(lx, ly, lz);
-      group.add(globe);
+    // Facade detail, signs, lanterns, puddles, props, washing line, arch and moon
+    const streetDetails = addStreetDetails({
+      group,
+      plasterMat,
+      timberMat,
+      windowGlowMat,
+      archMat,
+      lanternLights: [lanternL, lanternR],
+      maxAnisotropy,
+      isSoftwareGl,
+      getAccentScale: () => accentScale,
     });
+    disposables.push(streetDetails);
 
-    updateFn = (elapsed) => {
+    updateFn = (elapsed, dt) => {
       lanternL.intensity = (5.2 + Math.sin(elapsed * 7.3) * 0.45) * accentScale;
       lanternR.intensity = (4.8 + Math.cos(elapsed * 6.1) * 0.45) * accentScale;
+      streetDetails.update(elapsed, dt);
     };
   } else {
     // icy_caverns
@@ -579,24 +587,18 @@ export function buildEnvironment(
     icicles.computeBoundingSphere();
     group.add(icicles);
 
-    // Glowing iron brazier on left
-    const ironMat = track(
-      new THREE.MeshStandardMaterial({ color: 0x222933, metalness: 0.8, roughness: 0.4 }),
-    );
-    const brazierBowl = new THREE.Mesh(track(new THREE.CylinderGeometry(0.45, 0.22, 1.1, 8)), ironMat);
-    brazierBowl.position.set(-3.4, 0.55, -3.8);
-    group.add(brazierBowl);
+    // Rune circle, crystals, frozen ruins, boulders, tripod brazier, embers and snow
+    const cavernDetails = addCavernDetails({
+      group,
+      brazierLight,
+      isSoftwareGl,
+      getAccentScale: () => accentScale,
+    });
+    disposables.push(cavernDetails);
 
-    const ember = new THREE.Mesh(
-      track(new THREE.DodecahedronGeometry(0.28, 0)),
-      track(new THREE.MeshBasicMaterial({ color: 0xff8b38 })),
-    );
-    ember.position.set(-3.4, 1.15, -3.8);
-    group.add(ember);
-
-    updateFn = (elapsed) => {
+    updateFn = (elapsed, dt) => {
       brazierLight.intensity = (3.8 + Math.sin(elapsed * 8.4) * 0.55) * accentScale;
-      ember.scale.setScalar(0.92 + Math.sin(elapsed * 9.5) * 0.1);
+      cavernDetails.update(elapsed, dt);
     };
   }
 

@@ -262,3 +262,146 @@ export function createGlintStarTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+
+/** Seeded random so procedural textures look the same every load. */
+function seededRandom(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (s * 1664525 + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}
+
+/**
+ * Hand-hammered plate armor: soft dimples and faint polishing streaks.
+ * Returns a roughness map (lighter = rougher) and a bump map for the dimples.
+ */
+export function createHammeredMetalTexture(maxAnisotropy: number): {
+  roughnessMap: THREE.CanvasTexture;
+  bumpMap: THREE.CanvasTexture;
+} {
+  const size = 256;
+  const rand = seededRandom(7);
+  const [rCanvas, r] = makeCanvas(size);
+  const [bCanvas, b] = makeCanvas(size);
+
+  r.fillStyle = 'rgb(118,118,118)';
+  r.fillRect(0, 0, size, size);
+  b.fillStyle = 'rgb(128,128,128)';
+  b.fillRect(0, 0, size, size);
+
+  // Hammer dimples (drawn with wrap-around so the texture tiles)
+  for (let i = 0; i < 170; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const rad = 5 + rand() * 11;
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        const gb = b.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, rad);
+        gb.addColorStop(0, 'rgba(70,70,70,0.55)');
+        gb.addColorStop(1, 'rgba(128,128,128,0)');
+        b.fillStyle = gb;
+        b.fillRect(x + ox - rad, y + oy - rad, rad * 2, rad * 2);
+      }
+    }
+  }
+
+  // Polishing streaks and grime variation in roughness
+  for (let i = 0; i < 260; i++) {
+    const y = rand() * size;
+    const x = rand() * size;
+    const len = 20 + rand() * 70;
+    const v = 90 + Math.floor(rand() * 70);
+    r.strokeStyle = `rgba(${v},${v},${v},0.35)`;
+    r.lineWidth = 0.6 + rand() * 1.4;
+    r.beginPath();
+    r.moveTo(x, y);
+    r.lineTo(x + len, y + (rand() - 0.5) * 3);
+    r.stroke();
+  }
+
+  return {
+    roughnessMap: configureTexture(rCanvas, false, 2, 2, maxAnisotropy),
+    bumpMap: configureTexture(bCanvas, false, 2, 2, maxAnisotropy),
+  };
+}
+
+/** Riveted chainmail: rows of interlocking rings. Color map plus bump map. */
+export function createChainmailTexture(maxAnisotropy: number, repeat = 6): ProceduralTextureSet {
+  const size = 128;
+  const [cCanvas, c] = makeCanvas(size);
+  const [bCanvas, b] = makeCanvas(size);
+  c.fillStyle = '#1d1f22';
+  c.fillRect(0, 0, size, size);
+  b.fillStyle = '#000';
+  b.fillRect(0, 0, size, size);
+
+  const cell = 16;
+  for (let row = -1; row <= size / cell + 1; row++) {
+    for (let col = -1; col <= size / cell + 1; col++) {
+      const x = col * cell + (row % 2 ? cell / 2 : 0);
+      const y = row * cell * 0.75;
+      c.strokeStyle = '#a7adb5';
+      c.lineWidth = 2.6;
+      c.beginPath();
+      c.ellipse(x, y, cell * 0.46, cell * 0.38, 0, 0, Math.PI * 2);
+      c.stroke();
+      c.strokeStyle = 'rgba(255,255,255,0.35)';
+      c.lineWidth = 1;
+      c.beginPath();
+      c.ellipse(x, y - 1, cell * 0.42, cell * 0.33, 0, Math.PI * 1.1, Math.PI * 1.9);
+      c.stroke();
+      b.strokeStyle = '#fff';
+      b.lineWidth = 3;
+      b.beginPath();
+      b.ellipse(x, y, cell * 0.46, cell * 0.38, 0, 0, Math.PI * 2);
+      b.stroke();
+    }
+  }
+
+  return {
+    map: configureTexture(cCanvas, true, repeat, repeat, maxAnisotropy),
+    bumpMap: configureTexture(bCanvas, false, repeat, repeat, maxAnisotropy),
+  };
+}
+
+/** Thick pelt: layered strands for fur trims and mantles. Color map plus bump map. */
+export function createFurTexture(baseHex: string, tipHex: string, maxAnisotropy: number): ProceduralTextureSet {
+  const size = 256;
+  const rand = seededRandom(23);
+  const [cCanvas, c] = makeCanvas(size);
+  const [bCanvas, b] = makeCanvas(size);
+  c.fillStyle = baseHex;
+  c.fillRect(0, 0, size, size);
+  b.fillStyle = '#404040';
+  b.fillRect(0, 0, size, size);
+  for (let i = 0; i < 2600; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    const len = 8 + rand() * 18;
+    const ang = Math.PI / 2 + (rand() - 0.5) * 0.7;
+    const x2 = x + Math.cos(ang) * len;
+    const y2 = y + Math.sin(ang) * len;
+    const light = rand() < 0.5;
+    c.strokeStyle = light ? tipHex : 'rgba(0,0,0,0.28)';
+    c.globalAlpha = 0.35 + rand() * 0.4;
+    c.lineWidth = 0.8 + rand() * 1.2;
+    c.beginPath();
+    c.moveTo(x, y);
+    c.lineTo(x2, y2);
+    c.stroke();
+    b.strokeStyle = light ? '#d0d0d0' : '#202020';
+    b.globalAlpha = 0.5;
+    b.lineWidth = 1.2;
+    b.beginPath();
+    b.moveTo(x, y);
+    b.lineTo(x2, y2);
+    b.stroke();
+  }
+  c.globalAlpha = 1;
+  b.globalAlpha = 1;
+  return {
+    map: configureTexture(cCanvas, true, 2, 2, maxAnisotropy),
+    bumpMap: configureTexture(bCanvas, false, 2, 2, maxAnisotropy),
+  };
+}

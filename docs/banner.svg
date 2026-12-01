@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 300" width="1200" height="300">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#140d0b"/>
+      <stop offset="0.55" stop-color="#2a1414"/>
+      <stop offset="1" stop-color="#0d1420"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#f3d58a"/>
+      <stop offset="1" stop-color="#b8862e"/>
+    </linearGradient>
+    <linearGradient id="steel" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#8d97a3"/>
+      <stop offset="0.5" stop-color="#f1f4f7"/>
+      <stop offset="1" stop-color="#8d97a3"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#ffd27a" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#ffd27a" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="1200" height="300" fill="url(#bg)"/>
+  <circle cx="600" cy="150" r="260" fill="url(#glow)"/>
+  <!-- Crossed rapiers -->
+  <g stroke-linecap="round">
+    <line x1="250" y1="270" x2="950" y2="40" stroke="url(#steel)" stroke-width="7"/>
+    <line x1="950" y1="270" x2="250" y2="40" stroke="url(#steel)" stroke-width="7"/>
+    <g fill="none" stroke="url(#gold)" stroke-width="6">
+      <path d="M 286 236 q -30 -10 -36 22 q 26 18 50 -6"/>
+      <path d="M 914 236 q 30 -10 36 22 q -26 18 -50 -6"/>
+    </g>
+    <line x1="270" y1="222" x2="300" y2="262" stroke="url(#gold)" stroke-width="8"/>
+    <line x1="930" y1="222" x2="900" y2="262" stroke="url(#gold)" stroke-width="8"/>
+  </g>
+  <!-- Heraldic shield -->
+  <path d="M 560 70 h 80 v 50 q 0 50 -40 72 q -40 -22 -40 -72 z" fill="#8e2424" stroke="url(#gold)" stroke-width="5"/>
+  <path d="M 594 92 h 12 v 18 h 18 v 12 h -18 v 30 h -12 v -30 h -18 v -12 h 18 z" fill="url(#gold)"/>
+  <text x="600" y="246" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="58" letter-spacing="10" fill="url(#gold)">EN GARDE</text>
+  <text x="600" y="280" text-anchor="middle" font-family="Georgia, 'Times New Roman', serif" font-size="18" letter-spacing="9" fill="#d8c9a8">BLADES OF HONOR</text>
+</svg>
